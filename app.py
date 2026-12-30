@@ -127,7 +127,18 @@ def _get_secret(key: str, default: str = "") -> str:
 
 
 def _require_login() -> dict:
-    """Autentica usuarios por correo/contraseña y crea/arranca el Admin Maestro."""
+    """Autentica usuarios por correo/contraseña cuando ENABLE_AUTH=true."""
+    auth_enabled = _get_secret("ENABLE_AUTH", "false").lower() in ("1", "true", "yes", "si", "sí")
+    if not auth_enabled:
+        return {
+            "email": "modo-prueba@local",
+            "nombre": "Administrador (Modo prueba)",
+            "rol": "Admin Maestro",
+            "es_maestro": True,
+            "activo": True,
+            "permisos": dict(PERMISOS_TODOS),
+        }
+
     secret_user = _get_secret("ADMIN_EMAIL") or _get_secret("APP_USER")
     secret_pass = _get_secret("ADMIN_PASSWORD") or _get_secret("APP_PASSWORD")
     users = ensure_master_from_secrets(secret_user, secret_pass, AUTH_DB_PATH)
