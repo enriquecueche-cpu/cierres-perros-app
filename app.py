@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hmac
 import os
 from datetime import date
 
@@ -104,18 +105,60 @@ def _revalidate_draft(draft: dict) -> str:
     return estado
 
 
+def _get_secret(key: str, default: str = "") -> str:
+    val = os.environ.get(key, "")
+    if not val:
+        try:
+            val = str(st.secrets.get(key, "") or "")
+        except Exception:
+            val = ""
+    return val.strip() or default
+
+
+def _require_login() -> bool:
+    """Activa pantalla de inicio de sesión si APP_USER y APP_PASSWORD están configurados."""
+    expected_user = _get_secret("APP_USER")
+    expected_pass = _get_secret("APP_PASSWORD")
+    if not expected_user or not expected_pass:
+        return False
+
+    if st.session_state.get("auth_ok"):
+        return True
+
+    st.title("🌭 Cierres & Costos")
+    st.subheader("Iniciar sesión")
+    with st.form("login_form"):
+        u = st.text_input("Usuario")
+        p = st.text_input("Contraseña", type="password")
+        submitted = st.form_submit_button("Entrar", type="primary", use_container_width=True)
+    if submitted:
+        ok_user = hmac.compare_digest(u.strip(), expected_user)
+        ok_pass = hmac.compare_digest(p, expected_pass)
+        if ok_user and ok_pass:
+            st.session_state.auth_ok = True
+            st.session_state.auth_user = u.strip()
+            st.rerun()
+        else:
+            st.error("Usuario o contraseña incorrectos.")
+    st.stop()
+
+
+auth_enabled = _require_login()
+
 # ---------- SIDEBAR ----------
 sheets = _get_sheets()
 alias_lookup = build_alias_lookup(sheets["Catalogo_Productos"])
 
 with st.sidebar:
     st.header("⚙️ Configuración")
-    default_api_key = os.environ.get("GEMINI_API_KEY", "")
-    if not default_api_key:
-        try:
-            default_api_key = st.secrets.get("GEMINI_API_KEY", "")
-        except Exception:
-            default_api_key = ""
+    if auth_enabled:
+        st.caption(f"Sesión: **{st.session_state.get('auth_user', '')}**")
+        if st.button("🚪 Cerrar sesión", use_container_width=True):
+            st.session_state.auth_ok = False
+            st.rerun()
+        st.divider()
+
+    default_api_key = _get_secret("GEMINI_API_KEY")
 
     api_key_input = st.text_input(
         "GEMINI_API_KEY",
